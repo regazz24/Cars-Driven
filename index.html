@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Pagina</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    select {
+      font-size: 16px; /* evita lo zoom automatico su iPhone */
+      padding: 10px 14px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <select id="scelta">
+    <option value="1">Elemento 1</option>
+    <option value="2">Elemento 2</option>
+    <option value="3">Elemento 3</option>
+  </select>
+
+  <script>
+    document.getElementById("scelta").addEventListener("change", function (e) {
+      console.log("Selezionato:", e.target.value);
+    });
+  </script>
+</body>
+</html>
