@@ -168,7 +168,7 @@
         <button type="button" id="modelBtn" class="pickbtn"></button>
         <input id="modelloAltro" type="text" placeholder="Model name" autocomplete="off" style="display:none">
         <div class="duo">
-          <select id="anno" required><option value="" disabled selected>Model year</option></select>
+          <select id="anno" required><option value="" disabled selected>Year</option></select>
           <input id="cv" type="number" inputmode="numeric" min="1" max="3000" placeholder="HP" required>
         </div>
         <div class="duo">
@@ -176,7 +176,7 @@
           <select id="cambio" required><option value="" disabled selected>Gearbox</option></select>
         </div>
         <input id="data" type="date" required>
-        <input id="note" type="text" placeholder="Notes (optional)" autocomplete="off">
+        <input id="note" type="text" placeholder="Owner" autocomplete="off" requires>
         <button class="btn" type="submit">Add car</button>
       </form>
     </div>
@@ -225,7 +225,7 @@
     const FUEL_LABEL = Object.fromEntries(FUELS);
     const GEARS = [["manual","Manual"],["automatic","Automatic"]];
     const GEAR_LABEL = Object.fromEntries(GEARS);
-    const VISTE = { data: { label: "Entry date", sort: true }, anno: { label: "Vehicle date", sort: true },
+    const VISTE = { data: { label: "When", sort: true }, anno: { label: "Year", sort: true },
                     cv: { label: "HP", sort: true }, carb: { label: "Fuel" }, cambio: { label: "Gearbox" }, brand: { label: "Brand" } };
     const LOCAL_KEY = "auto-guidate"; // data from the earliest version, stored in the browser
     let auto = [];
