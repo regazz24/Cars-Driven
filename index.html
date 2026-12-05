@@ -19,6 +19,9 @@
       max-width: 560px; margin: 0 auto; overflow-x: hidden; }
     h1 { font-size: 30px; font-weight: 800; letter-spacing: -.03em; margin: 6px 0 18px; }
     .top { display: flex; justify-content: space-between; align-items: center; }
+    .who { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; margin-left: 12px; }
+    #utente { font-size: 14px; font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who .link { padding: 3px 0; font-size: 14px; }
     .link { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 6px 0; font-family: inherit; }
 
     .panel { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px; }
@@ -52,7 +55,7 @@
     .tabs button.on { background: #2c2c2f; color: #fff; }
     .sort { flex: none; width: 46px; height: 46px; border-radius: 14px; border: 1px solid var(--line);
       background: var(--card); color: #fff; display: flex; align-items: center; justify-content: center; }
-    .sort.off { visibility: hidden; }
+    .sort.off { opacity: .3; cursor: default; }
     .sort svg { width: 20px; height: 20px; }
 
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px;
@@ -79,6 +82,11 @@
     .del { flex: none; background: none; border: 0; color: var(--dim); padding: 8px 4px 8px 12px; line-height: 0; }
     .del svg { width: 19px; height: 19px; }
 
+    .seg { display: flex; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 3px; margin: -4px 0 14px; }
+    .seg button { flex: 1; background: none; border: 0; color: var(--muted); padding: 8px 6px; font-size: 13px;
+      font-weight: 600; border-radius: 9px; font-family: inherit; }
+    .seg button.on { background: #2c2c2f; color: #fff; }
     h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
       color: var(--accent); margin: 22px 4px 10px; }
     .vuoto { color: var(--dim); padding: 20px 4px; text-align: center; }
@@ -148,7 +156,7 @@
   <div id="app">
     <div class="top">
       <h1>🚗 Cars driven</h1>
-      <button class="link" id="esci" type="button">Sign out</button>
+      <div class="who"><span id="utente"></span><button class="link" id="esci" type="button">Sign out</button></div>
     </div>
 
     <div id="import"></div>
@@ -159,7 +167,6 @@
         <input id="brandAltro" type="text" placeholder="Brand name" autocomplete="off" style="display:none">
         <button type="button" id="modelBtn" class="pickbtn"></button>
         <input id="modelloAltro" type="text" placeholder="Model name" autocomplete="off" style="display:none">
-        <button type="button" id="versBtn" class="pickbtn" style="display:none"></button>
         <div class="duo">
           <select id="anno" required><option value="" disabled selected>Model year</option></select>
           <input id="cv" type="number" inputmode="numeric" min="1" max="3000" placeholder="HP" required>
@@ -177,6 +184,10 @@
     <div class="bar">
       <div class="tabs" id="tabs"></div>
       <button class="sort" id="sortBtn" type="button"></button>
+    </div>
+    <div class="seg" id="fuelMode" style="display:none">
+      <button type="button" data-m="detail" class="on">Each type</button>
+      <button type="button" data-m="simple">Petrol / Diesel / Electric</button>
     </div>
     <div id="lista"></div>
   </div>
@@ -219,6 +230,7 @@
     const LOCAL_KEY = "auto-guidate"; // data from the earliest version, stored in the browser
     let auto = [];
     let vista = "data";
+    let fuelMode = "detail";   // detail = every engine type, simple = petrol / diesel / electric only
     const dirs = { data: "desc", anno: "desc", cv: "desc" };   // desc = newest / largest first
 
     const $ = id => document.getElementById(id);
@@ -257,11 +269,10 @@
     }
 
     /* ---------- Pickers: brand, model, sport version ---------- */
-    let brandSel = "", modelSel = "", modelCustom = false, versSel = "";
+    let brandSel = "", modelSel = "", modelCustom = false;
     let sheetCfg = null;
 
     const brandNome = () => brandSel === "Other" ? $("brandAltro").value.trim() : brandSel;
-    const chiaveVers = () => (brandSel && modelSel && !modelCustom) ? VERSIONS[brandSel + "|" + modelSel] : null;
 
     function aggBrandBtn() {
       const btn = $("brandBtn"); btn.innerHTML = "";
@@ -270,7 +281,7 @@
       btn.insertAdjacentHTML("beforeend", CHEV);
     }
     function setBrand(b) {
-      if (b !== brandSel) { modelSel = ""; modelCustom = false; versSel = ""; $("modelloAltro").value = ""; }
+      if (b !== brandSel) { modelSel = ""; modelCustom = false; $("modelloAltro").value = ""; }
       brandSel = b;
       $("brandAltro").style.display = b === "Other" ? "" : "none";
       aggBrandBtn(); aggiornaModello();
@@ -285,22 +296,17 @@
       else if (modelSel) mb.appendChild(el("span", "", modelSel));
       else mb.appendChild(el("span", "ph", "Model"));
       mb.insertAdjacentHTML("beforeend", CHEV);
-
-      const vs = chiaveVers();
-      if (!vs) versSel = "";
-      $("versBtn").style.display = vs ? "" : "none";
-      const vb = $("versBtn"); vb.innerHTML = "";
-      vb.appendChild(el("span", versSel ? "" : "ph", versSel || "Sport version (optional)"));
-      vb.insertAdjacentHTML("beforeend", CHEV);
     }
 
     function apriSheet(cfg) {
       sheetCfg = cfg;
       $("sheetTitle").textContent = cfg.title;
       $("sheetSearch").placeholder = cfg.placeholder; $("sheetSearch").value = "";
-      disegnaSheet("");
+      const lst = $("sheetList");
       $("sheet").hidden = false; document.body.style.overflow = "hidden";
-      $("sheetList").scrollTop = 0;
+      lst.style.minHeight = "0"; disegnaSheet("");
+      lst.style.minHeight = lst.offsetHeight + "px";   // keep this height while the results shrink
+      lst.scrollTop = 0;
     }
     function chiudi() { $("sheet").hidden = true; document.body.style.overflow = ""; }
     function disegnaSheet(filtro) {
@@ -328,20 +334,12 @@
       if (!brandSel) { apriBrand(); return; }
       apriSheet({ title: brandSel + " models", placeholder: "Search model", items: MODELS[brandSel] || [],
                   selected: modelSel, extra: "Not listed: type it myself",
-                  onPick: m => { modelSel = m; modelCustom = false; versSel = ""; aggiornaModello(); },
-                  onExtra: () => { modelCustom = true; modelSel = ""; versSel = ""; aggiornaModello();
+                  onPick: m => { modelSel = m; modelCustom = false; aggiornaModello(); },
+                  onExtra: () => { modelCustom = true; modelSel = ""; aggiornaModello();
                                    setTimeout(() => $("modelloAltro").focus(), 50); } });
-    }
-    function apriVersione() {
-      const vs = chiaveVers(); if (!vs) return;
-      apriSheet({ title: modelSel + " versions", placeholder: "Search version", items: vs, selected: versSel,
-                  extra: "Standard (no sport version)",
-                  onPick: v => { versSel = v; aggiornaModello(); },
-                  onExtra: () => { versSel = ""; aggiornaModello(); } });
     }
     $("brandBtn").addEventListener("click", apriBrand);
     $("modelBtn").addEventListener("click", apriModello);
-    $("versBtn").addEventListener("click", apriVersione);
     $("brandAltro").addEventListener("input", aggBrandBtn);
     $("sheetClose").addEventListener("click", chiudi);
     $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) chiudi(); });
@@ -352,7 +350,10 @@
     function mostra(sessione) {
       $("login").style.display = sessione ? "none" : "block";
       $("app").style.display = sessione ? "block" : "none";
-      if (sessione) carica();
+      if (sessione) {
+        $("utente").textContent = ((sessione.user && sessione.user.email) || "").split("@")[0];
+        carica();
+      }
     }
     $("formLogin").addEventListener("submit", async e => {
       e.preventDefault(); errore("");
@@ -381,21 +382,21 @@
       const manuale = !MODELS[brandSel] || modelCustom;
       const modello = manuale ? $("modelloAltro").value.trim() : modelSel;
       if (!modello) { errore("Choose a model."); if (manuale) $("modelloAltro").focus(); else apriModello(); return; }
-      const riga = { brand: brand, modello: modello, versione: versSel || null,
+      const riga = { brand: brand, modello: modello,
                      anno: parseInt($("anno").value, 10), cv: parseInt($("cv").value, 10),
                      carburante: $("carb").value, cambio: $("cambio").value,
                      data: $("data").value, note: $("note").value.trim() || null };
       const { data, error } = await db.from("auto").insert(riga).select().single();
       if (error) { errore("Could not save: " + error.message); return; }
       auto.push(data);
-      modelSel = ""; modelCustom = false; versSel = ""; $("modelloAltro").value = "";
+      modelSel = ""; modelCustom = false; $("modelloAltro").value = "";
       $("note").value = ""; $("cv").value = ""; $("anno").value = ""; $("carb").value = ""; $("cambio").value = "";
       aggiornaModello(); disegna();
       toast("Car added successfully", "ok");
     });
 
     async function elimina(a) {
-      if (!confirm("Delete " + a.brand + " " + titolo(a) + "?")) return;
+      if (!confirm("Delete " + nomeAuto(a) + "?")) return;
       const { error } = await db.from("auto").delete().eq("id", a.id);
       if (error) { errore("Could not delete: " + error.message); return; }
       auto = auto.filter(x => x.id !== a.id); disegna();
@@ -439,9 +440,19 @@
       dirs[vista] = dirs[vista] === "desc" ? "asc" : "desc"; disegna();
     });
 
+    document.querySelectorAll("#fuelMode button").forEach(b => b.addEventListener("click", () => {
+      fuelMode = b.dataset.m;
+      document.querySelectorAll("#fuelMode button").forEach(x => x.classList.toggle("on", x === b));
+      disegna();
+    }));
+
     function titolo(a) {
       const m = a.modello || "", v = a.versione || "";
       return (!v || m.toLowerCase().includes(v.toLowerCase())) ? m : m + " " + v;
+    }
+    function nomeAuto(a) {          // brand + model (brand omitted if the model already starts with it)
+      const t = titolo(a);
+      return t.toLowerCase().startsWith((a.brand || "").toLowerCase()) ? t : (a.brand + " " + t).trim();
     }
     function num(icon, cls, testo) {
       const d = el("div", "num " + cls); d.innerHTML = icon; d.appendChild(el("span", "", String(testo))); return d;
@@ -449,7 +460,7 @@
 
     function card(a, n) {
       const lw = el("div", "lw"); lw.append(logo(a.brand, 44), el("span", "idx", String(n)));
-      const main = el("div", "main"); main.appendChild(el("div", "t", titolo(a)));
+      const main = el("div", "main"); main.appendChild(el("div", "t", LOGOS[a.brand] ? titolo(a) : nomeAuto(a)));
       if (a.note) main.appendChild(el("div", "sub", a.note));
       const stat = el("div", "stat");
       stat.append(num(ICON_HP, "hp", a.cv), num(ICON_YEAR, "yr", a.anno || "—"));
@@ -487,12 +498,12 @@
     function disegna() {
       const box = $("lista"); box.innerHTML = "";
       const sb = $("sortBtn"), sortable = !!VISTE[vista].sort;
-      sb.classList.toggle("off", !sortable);
-      if (sortable) {
-        const desc = dirs[vista] === "desc";
-        sb.innerHTML = desc ? ICON_DOWN : ICON_UP;
-        sb.title = desc ? "High to low" : "Low to high"; sb.setAttribute("aria-label", sb.title);
-      }
+      sb.classList.toggle("off", !sortable); sb.disabled = !sortable;
+      const desc = dirs[vista] !== "asc";
+      sb.innerHTML = (sortable && !desc) ? ICON_UP : ICON_DOWN;
+      sb.title = !sortable ? "Sorting not available for this filter" : desc ? "High to low" : "Low to high";
+      sb.setAttribute("aria-label", sb.title);
+      $("fuelMode").style.display = vista === "carb" ? "flex" : "none";
       if (!auto.length) { box.appendChild(el("div", "vuoto", "No cars logged yet.")); return; }
 
       if (vista === "brand") {
@@ -500,9 +511,13 @@
         auto.forEach(a => (g[a.brand] = g[a.brand] || []).push(a));
         Object.keys(g).sort((x, y) => x.localeCompare(y)).forEach(b => gruppo(box, b, g[b]));
       } else if (vista === "carb") {
+        const base = k => !k ? "" : k.endsWith("_petrol") ? "petrol" : k.endsWith("_diesel") ? "diesel" : k;
+        const chiaveF = a => fuelMode === "simple" ? base(a.carburante) : (a.carburante || "");
+        const ordineF = fuelMode === "simple" ? ["petrol", "diesel", "electric", "lpg", "cng", ""]
+                                              : FUELS.map(f => f[0]).concat([""]);
         const g = {};
-        auto.forEach(a => (g[a.carburante || ""] = g[a.carburante || ""] || []).push(a));
-        FUELS.map(f => f[0]).concat([""]).filter(k => g[k]).forEach(k => gruppo(box, FUEL_LABEL[k] || "Not set", g[k]));
+        auto.forEach(a => (g[chiaveF(a)] = g[chiaveF(a)] || []).push(a));
+        ordineF.filter(k => g[k]).forEach(k => gruppo(box, FUEL_LABEL[k] || "Not set", g[k]));
       } else if (vista === "cambio") {
         const g = {};
         auto.forEach(a => (g[a.cambio || ""] = g[a.cambio || ""] || []).push(a));
