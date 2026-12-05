@@ -84,10 +84,11 @@
       padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
     .sheet-head { display: flex; justify-content: space-between; align-items: center; margin: 2px 2px 12px;
       font-size: 18px; font-weight: 700; }
-    #brandList { overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; }
+    #sheetList { overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; }
     .row { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; color: #fff;
       font-size: 17px; font-family: inherit; padding: 8px 8px; text-align: left; border-radius: 13px; }
     .row.sel { background: var(--field); }
+    .row.extra { color: var(--accent); padding: 14px 8px; }
     .row .ck { margin-left: auto; color: var(--accent); flex: none; }
   </style>
 </head>
@@ -117,7 +118,8 @@
     <div class="panel">
       <form id="form">
         <button type="button" id="brandBtn" class="pickbtn"></button>
-        <input id="modello" type="text" placeholder="Model (e.g. Golf GTI Clubsport)" required autocomplete="off">
+        <button type="button" id="modelBtn" class="pickbtn"></button>
+        <input id="modelloAltro" type="text" placeholder="Model name" autocomplete="off" style="display:none">
         <div class="duo">
           <select id="anno" required>
             <option value="" disabled selected>Model year</option>
@@ -125,6 +127,7 @@
           <input id="cv" type="number" inputmode="numeric" min="1" max="3000" placeholder="HP" required>
         </div>
         <input id="data" type="date" required>
+        <input id="note" type="text" placeholder="Notes (optional)" autocomplete="off">
         <button class="btn" type="submit">Add car</button>
       </form>
     </div>
@@ -139,18 +142,19 @@
 
   <div id="stato"></div>
 
-  <!-- BRAND PICKER -->
+  <!-- BRAND / MODEL PICKER -->
   <div id="sheet" class="sheet" hidden>
     <div class="sp">
-      <div class="sheet-head"><span>Choose brand</span><button class="link" id="sheetClose" type="button">Close</button></div>
-      <input id="brandSearch" type="search" placeholder="Search brand" autocomplete="off">
-      <div id="brandList"></div>
+      <div class="sheet-head"><span id="sheetTitle">Choose</span><button class="link" id="sheetClose" type="button">Close</button></div>
+      <input id="sheetSearch" type="search" placeholder="Search" autocomplete="off">
+      <div id="sheetList"></div>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
   <script src="logos.js"></script>
+  <script src="models.js"></script>
   <script>
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const BRANDS = ["Abarth","Alfa Romeo","Alpine","Aston Martin","Audi","Bentley","BMW","Bugatti","BYD","Citroën","Cupra","Dacia","DS","Ferrari","Fiat","Ford","Honda","Hyundai","Jaguar","Jeep","Kia","Lamborghini","Lancia","Land Rover","Lexus","Lotus","Maserati","Mazda","McLaren","Mercedes-Benz","MG","Mini","Mitsubishi","Nissan","Opel","Pagani","Peugeot","Porsche","Renault","Rolls-Royce","Seat","Škoda","Smart","Subaru","Suzuki","Tesla","Toyota","Volkswagen","Volvo","Other"];
@@ -170,7 +174,7 @@
 
     /* ---------- Brand logos and picker ---------- */
     function logo(brand, size) {
-      const t = el("div", "tile t" + size);
+      const t = el("div", "tile t" + size); t.title = brand; t.setAttribute("aria-label", brand);
       if (LOGOS[brand]) {
         const i = document.createElement("img"); i.src = LOGOS[brand]; i.alt = ""; t.appendChild(i);
       } else {
@@ -180,31 +184,71 @@
     }
     const CHEV = '<svg class="chev" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1.5l5 5 5-5"/></svg>';
     const CHECK = '<svg class="ck" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-    let brandSel = "";
+    let brandSel = "", modelSel = "", modelCustom = false;
+    let sheetCfg = null;
 
     function setBrand(b) {
+      if (b !== brandSel) { modelSel = ""; modelCustom = false; $("modelloAltro").value = ""; }
       brandSel = b;
       const btn = $("brandBtn"); btn.innerHTML = "";
       if (b) btn.append(logo(b, 28), el("span", "", b)); else btn.appendChild(el("span", "ph", "Brand"));
       btn.insertAdjacentHTML("beforeend", CHEV);
+      aggiornaModello();
     }
-    function listaBrand(filtro) {
-      const box = $("brandList"); box.innerHTML = "";
+    function aggiornaModello() {
+      const soloTesto = !!brandSel && !MODELS[brandSel];   // brand without a model list (e.g. Other)
+      $("modelBtn").style.display = soloTesto ? "none" : "";
+      $("modelloAltro").style.display = (soloTesto || modelCustom) ? "" : "none";
+      const btn = $("modelBtn"); btn.innerHTML = "";
+      if (modelCustom) btn.appendChild(el("span", "", "Not listed (type it below)"));
+      else if (modelSel) btn.appendChild(el("span", "", modelSel));
+      else btn.appendChild(el("span", "ph", "Model"));
+      btn.insertAdjacentHTML("beforeend", CHEV);
+    }
+
+    function apriSheet(cfg) {
+      sheetCfg = cfg;
+      $("sheetTitle").textContent = cfg.title;
+      $("sheetSearch").placeholder = cfg.placeholder; $("sheetSearch").value = "";
+      disegnaSheet("");
+      $("sheet").hidden = false; document.body.style.overflow = "hidden";
+      $("sheetList").scrollTop = 0;
+    }
+    function chiudi() { $("sheet").hidden = true; document.body.style.overflow = ""; }
+    function disegnaSheet(filtro) {
+      const cfg = sheetCfg, box = $("sheetList"); box.innerHTML = "";
       const f = (filtro || "").trim().toLowerCase();
-      BRANDS.filter(b => b.toLowerCase().includes(f)).forEach(b => {
-        const r = el("button", "row" + (b === brandSel ? " sel" : "")); r.type = "button";
-        r.append(logo(b, 36), el("span", "", b));
-        if (b === brandSel) r.insertAdjacentHTML("beforeend", CHECK);
-        r.addEventListener("click", () => { setBrand(b); chiudi(); });
+      cfg.items.filter(v => v.toLowerCase().includes(f)).forEach(v => {
+        const r = el("button", "row" + (v === cfg.selected ? " sel" : "")); r.type = "button";
+        if (cfg.logos) r.appendChild(logo(v, 36));
+        r.appendChild(el("span", "", v));
+        if (v === cfg.selected) r.insertAdjacentHTML("beforeend", CHECK);
+        r.addEventListener("click", () => { chiudi(); cfg.onPick(v); });
         box.appendChild(r);
       });
+      if (cfg.extra) {
+        const r = el("button", "row extra", cfg.extra); r.type = "button";
+        r.addEventListener("click", () => { chiudi(); cfg.onExtra(); });
+        box.appendChild(r);
+      }
     }
-    function apri() { $("brandSearch").value = ""; listaBrand(""); $("sheet").hidden = false; document.body.style.overflow = "hidden"; }
-    function chiudi() { $("sheet").hidden = true; document.body.style.overflow = ""; }
-    $("brandBtn").addEventListener("click", apri);
+    function apriBrand() {
+      apriSheet({ title: "Choose brand", placeholder: "Search brand", items: BRANDS, selected: brandSel,
+                  logos: true, onPick: setBrand });
+    }
+    function apriModello() {
+      if (!brandSel) { apriBrand(); return; }
+      apriSheet({ title: brandSel + " models", placeholder: "Search model", items: MODELS[brandSel] || [],
+                  selected: modelSel, extra: "Not listed: type it myself",
+                  onPick: m => { modelSel = m; modelCustom = false; aggiornaModello(); },
+                  onExtra: () => { modelCustom = true; modelSel = ""; aggiornaModello();
+                                   setTimeout(() => $("modelloAltro").focus(), 50); } });
+    }
+    $("brandBtn").addEventListener("click", apriBrand);
+    $("modelBtn").addEventListener("click", apriModello);
     $("sheetClose").addEventListener("click", chiudi);
     $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) chiudi(); });
-    $("brandSearch").addEventListener("input", e => listaBrand(e.target.value));
+    $("sheetSearch").addEventListener("input", e => disegnaSheet(e.target.value));
     setBrand("");
 
     /* ---------- Sign in ---------- */
@@ -236,15 +280,20 @@
 
     $("form").addEventListener("submit", async e => {
       e.preventDefault(); errore("");
-      if (!brandSel) { errore("Choose a brand."); apri(); return; }
-      const riga = { brand: brandSel, modello: $("modello").value.trim(),
+      if (!brandSel) { errore("Choose a brand."); apriBrand(); return; }
+      const manuale = !MODELS[brandSel] || modelCustom;
+      const modello = manuale ? $("modelloAltro").value.trim() : modelSel;
+      if (!modello) { errore("Choose a model."); if (manuale) $("modelloAltro").focus(); else apriModello(); return; }
+      const riga = { brand: brandSel, modello: modello,
                      anno: parseInt($("anno").value, 10),
-                     cv: parseInt($("cv").value, 10), data: $("data").value };
+                     cv: parseInt($("cv").value, 10), data: $("data").value,
+                     note: $("note").value.trim() || null };
       const { data, error } = await db.from("auto").insert(riga).select().single();
       if (error) { errore("Could not save: " + error.message); return; }
       auto.push(data);
-      $("modello").value = ""; $("cv").value = ""; $("anno").value = "";
-      disegna();
+      modelSel = ""; modelCustom = false; $("modelloAltro").value = "";
+      $("note").value = ""; $("cv").value = ""; $("anno").value = "";
+      aggiornaModello(); disegna();
     });
 
     async function elimina(a) {
@@ -293,13 +342,9 @@
     }
 
     function card(a) {
-      const parole = (a.modello || "").trim().split(/\s+/);
-      const prima = parole[0] || "", resto = parole.slice(1).join(" ");
-
-      const titolo = el("div", "t");
-      titolo.append(a.brand + " ", el("span", "m", prima));
-      const main = el("div", "main"); main.appendChild(titolo);
-      if (resto) main.appendChild(el("div", "sub", resto));
+      const main = el("div", "main");
+      main.appendChild(el("div", "t", a.modello || ""));
+      if (a.note) main.appendChild(el("div", "sub", a.note));
 
       const stat = el("div", "stat");
       stat.append(num(ICON_YEAR, a.anno || "—"), num(ICON_HP, a.cv));
